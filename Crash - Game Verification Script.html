@@ -424,6 +424,38 @@
         <tbody id="game_verify_table"></tbody>
       </table>
     </div>
+    <hr />
+    <div class="container">
+      <h2 class="subtitle">Percentage Analytics</h2>
+      <div class="field">
+        <label class="label">Total number of games (t)</label>
+        <p class="control has-icons-left">
+          <input class="input" type="number" id="total_games_input" min="1" step="1" placeholder="Total number of games" />
+          <span class="icon is-small is-left"><i class="fa fa-hashtag"></i></span>
+        </p>
+      </div>
+      <div class="field">
+        <label class="label">Threshold value (x)</label>
+        <p class="control has-icons-left">
+          <input class="input" type="number" id="threshold_input" min="0" step="0.01" placeholder="Threshold value" />
+          <span class="icon is-small is-left"><i class="fa fa-sliders"></i></span>
+        </p>
+      </div>
+      <div class="field is-grouped">
+        <p class="control">
+          <a class="button is-info" id="calculate_analytics_btn">Calculate Analytics</a>
+        </p>
+      </div>
+      <div id="analytics_results" style="display: none; margin-top: 20px;">
+        <div class="box">
+          <h3 class="title is-5">Results</h3>
+          <div class="content">
+            <p><strong>Games with bust >= x:</strong> <span id="count_ge_x">0</span> (<span id="percent_ge_x">0</span>%)</p>
+            <p><strong>Games with bust < x:</strong> <span id="count_lt_x">0</span> (<span id="percent_lt_x">0</span>%)</p>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
   <script type="text/javascript">
     var isVerifying = false;
@@ -473,6 +505,67 @@
         }
       }
     });
+    $("#calculate_analytics_btn").on("click", () => {
+      const totalGames = parseInt($("#total_games_input").val());
+      const threshold = parseFloat($("#threshold_input").val());
+      
+      if (!totalGames || totalGames <= 0) {
+        alert("Please enter a valid total number of games (t)");
+        return;
+      }
+      
+      if (threshold === undefined || threshold === null || isNaN(threshold)) {
+        alert("Please enter a valid threshold value (x)");
+        return;
+      }
+      
+      const gameHash = $("#game_hash_input").val();
+      if (!gameHash) {
+        alert("Please enter a game hash first");
+        return;
+      }
+      
+      const salt = $("#game_salt_input").val();
+      
+      // Generate games programmatically
+      const bustValues = [];
+      let prevHash = null;
+      
+      for (let i = 0; i < totalGames; i++) {
+        let hash = String(
+          prevHash
+            ? CryptoJS.SHA256(String(prevHash))
+            : gameHash
+        );
+        let bust = gameResult(hash, salt, r);
+        bustValues.push(bust);
+        prevHash = hash;
+      }
+      
+      // Count games with bust >= x and bust < x
+      let countGeX = 0;
+      let countLtX = 0;
+      
+      bustValues.forEach(bust => {
+        if (bust >= threshold) {
+          countGeX++;
+        } else {
+          countLtX++;
+        }
+      });
+      
+      // Calculate percentages
+      const percentGeX = ((countGeX / totalGames) * 100).toFixed(2);
+      const percentLtX = ((countLtX / totalGames) * 100).toFixed(2);
+      
+      // Display results
+      $("#count_ge_x").text(countGeX);
+      $("#percent_ge_x").text(percentGeX);
+      $("#count_lt_x").text(countLtX);
+      $("#percent_lt_x").text(percentLtX);
+      
+      $("#analytics_results").show();
+    });
     const addTableRow = (hash, bust, index) => {
       $("<tr/>")
         .attr({
@@ -509,7 +602,7 @@
         const hmac = CryptoJS.HmacSHA256(CryptoJS.enc.Hex.parse(seed), salt);
         seed = hmac.toString(CryptoJS.enc.Hex);
       }
-
+      
       // 2. r = 52 most significant bits
       seed = seed.slice(0, nBits / 4);
       const r = parseInt(seed, 16);
